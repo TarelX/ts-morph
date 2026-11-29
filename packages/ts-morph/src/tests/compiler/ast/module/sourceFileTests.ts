@@ -304,16 +304,16 @@ describe("SourceFile", () => {
         { name: "NodeNext", moduleResolution: ModuleResolutionKind.NodeNext, module: ModuleKind.NodeNext },
         { name: "Bundler", moduleResolution: ModuleResolutionKind.Bundler, module: ModuleKind.ESNext },
       ];
-      const extensionCases = [
+      const extensionCases: { targetPath: string; specifier: string; expected: string; packageType?: string }[] = [
         { targetPath: "/lib/file.ts", specifier: "../lib/file.js", expected: "../../lib/file.js" },
         { targetPath: "/lib/file.mts", specifier: "../lib/file.mjs", expected: "../../lib/file.mjs" },
         { targetPath: "/lib/file.cts", specifier: "../lib/file.cjs", expected: "../../lib/file.cjs" },
-        { targetPath: "/lib/file.ts", specifier: "../lib/file", expected: "../../lib/file" },
+        { targetPath: "/lib/file.ts", specifier: "../lib/file", expected: "../../lib/file", packageType: "commonjs" },
       ];
 
-      function moveImporter(compilerOptions: CompilerOptions, targetPath: string, specifier: string) {
+      function moveImporter(compilerOptions: CompilerOptions, targetPath: string, specifier: string, packageType = "module") {
         const project = new Project({ useInMemoryFileSystem: true, compilerOptions });
-        project.getFileSystem().writeFileSync("/package.json", `{ "type": "module" }`);
+        project.getFileSystem().writeFileSync("/package.json", JSON.stringify({ type: packageType }));
         project.createSourceFile(targetPath, "export const value = 1;");
         const sourceFile = project.createSourceFile("/src/file.ts", `import { value } from "${specifier}";\nexport const other = value;`);
         sourceFile.move("/src/deep/file.ts");
@@ -321,9 +321,9 @@ describe("SourceFile", () => {
       }
 
       for (const { name, moduleResolution, module } of moduleKinds) {
-        for (const { targetPath, specifier, expected } of extensionCases) {
+        for (const { targetPath, specifier, expected, packageType } of extensionCases) {
           it(`should update ${specifier} to ${expected} for ${name}`, () => {
-            const sourceFile = moveImporter({ moduleResolution, module }, targetPath, specifier);
+            const sourceFile = moveImporter({ moduleResolution, module }, targetPath, specifier, packageType);
             const importDeclaration = sourceFile.getImportDeclarations()[0];
             expect(importDeclaration.getModuleSpecifierValue()).to.equal(expected);
             expect(importDeclaration.getModuleSpecifierSourceFile()?.getFilePath()).to.equal(targetPath);

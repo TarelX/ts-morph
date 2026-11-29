@@ -1,4 +1,4 @@
-import { nameof } from "@ts-morph/common";
+import { ModuleKind, nameof } from "@ts-morph/common";
 import { expect } from "chai";
 import {
   ExportAssignment,
@@ -535,6 +535,18 @@ describe("ModuledNode", () => {
   });
 
   describe(nameof<ModuledNode>("getExportedDeclarations"), () => {
+    it("should resolve a type re-export from an import-only package in Node16 (issue #1667)", () => {
+      const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { module: ModuleKind.Node16 } });
+      const fileSystem = project.getFileSystem();
+      fileSystem.writeFileSync("/package.json", `{ "type": "module" }`);
+      fileSystem.writeFileSync("/node_modules/pkg/package.json", `{ "exports": { ".": { "import": "./index.js" } } }`);
+      fileSystem.writeFileSync("/node_modules/pkg/index.d.ts", `export type Foo = "Foo";`);
+      fileSystem.writeFileSync("/main.ts", `export type { Foo } from "pkg";`);
+
+      const sourceFile = project.addSourceFileAtPath("/main.ts");
+      assertMapsEqual([["Foo", [`export type Foo = "Foo";`]]], sourceFile.getExportedDeclarations());
+    });
+
     function assertMapsEqual(expected: [string, string[]][], actual: ReadonlyMap<string, ExportedDeclarations[]>) {
       for (const nodes of actual.values())
         nodes.forEach(assertExportedDeclaration);
